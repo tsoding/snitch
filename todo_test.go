@@ -3,6 +3,7 @@ package main
 import (
 	"io/ioutil"
 	"log"
+	"os"
 	"testing"
 )
 
@@ -113,4 +114,42 @@ func derefString(s *string) string {
 		return "<nil>"
 	}
 	return *s
+}
+
+func TestRemoveInlineTodo(t *testing.T) {
+	project := Project{Keywords: []string{"TODO"}, Title: &TitleConfig{}}
+	for _, test := range []struct{ line, want string }{
+		{"\tbot, err := generateBot(token) // TODO(#42): Add bot name", "\tbot, err := generateBot(token)\n"},
+		{"\tprintln(\"https://example.org\") //TODO(#42): Add bot name", "\tprintln(\"https://example.org\")\n"},
+		{"\t// TODO(#42): Add bot name", ""},
+	} {
+		t.Run(test.line, func(t *testing.T) {
+			f, err := ioutil.TempFile("", "snitch")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer os.Remove(f.Name())
+			if _, err := f.WriteString(test.line + "\nnext line\n"); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.Close(); err != nil {
+				t.Fatal(err)
+			}
+			todo := project.LineAsTodo(test.line)
+			if todo == nil {
+				t.Fatal("failed to parse TODO")
+			}
+			todo.Filename, todo.Line = f.Name(), 1
+			if err := todo.Remove(); err != nil {
+				t.Fatal(err)
+			}
+			got, err := ioutil.ReadFile(f.Name())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := test.want + "next line\n"; string(got) != want {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		})
+	}
 }
