@@ -138,6 +138,17 @@ func (todo Todo) Update() error {
 // Remove removes the Todo from the file where it is located in-place.
 func (todo Todo) Remove() error {
 	return todo.updateInPlace(func(lineNumber int, line string) (string, bool) {
+		if lineNumber == todo.Line {
+			// The parser includes everything before the keyword in Prefix.
+			// Keep the code before an inline // comment, including indentation.
+			prefix := strings.TrimRight(todo.Prefix, " \t")
+			if strings.HasSuffix(prefix, "//") {
+				code := strings.TrimRight(strings.TrimSuffix(prefix, "//"), " \t")
+				if strings.Trim(code, " \t/") != "" {
+					return code, false
+				}
+			}
+		}
 		if todo.Line <= lineNumber && lineNumber <= todo.Line+len(todo.Body) {
 			return "", true
 		}
